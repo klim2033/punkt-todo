@@ -1,8 +1,0 @@
-dist
-node_modules
-coverage
-playwright-report
-test-results
-output
-.vercel
-package-lock.json

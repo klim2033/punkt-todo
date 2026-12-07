@@ -123,7 +123,7 @@ export default function App() {
             <CircleAlert size={18} aria-hidden="true" />
             <p>
               {issue === 'damaged'
-                ? 'Часть данных не удалось прочитать. При следующем изменении исходная запись сохранится отдельно.'
+                ? 'Часть данных не удалось прочитать. Исправные записи доступны, исходные данные сохранены.'
                 : issue === 'write'
                   ? 'Браузер не смог сохранить изменения. Пока они доступны в этой вкладке.'
                   : 'Хранилище браузера недоступно. Пока изменения остаются в этой вкладке.'}
@@ -196,13 +196,19 @@ export default function App() {
           <button
             type="button"
             className="shortcut-option"
-            aria-pressed={preferences.shortcut}
-            aria-label="Быстрая клавиша N для новой задачи"
-            title={preferences.shortcut ? 'Отключить клавишу N' : 'Включить клавишу N'}
+            role="switch"
+            aria-checked={preferences.shortcut}
+            aria-description="Переводит фокус в поле новой задачи"
+            title={
+              preferences.shortcut
+                ? 'Отключить быстрый переход к вводу по N'
+                : 'Включить быстрый переход к вводу по N'
+            }
             onClick={() => preferences.save({ shortcut: !preferences.shortcut })}
           >
+            <span>Быстрый ввод</span>
             <kbd>N</kbd>
-            <span>{preferences.shortcut ? 'Новая задача' : 'Клавиша выключена'}</span>
+            <span className="mini-switch" aria-hidden="true" />
           </button>
         </div>
         <div className="sr-only" role="status">

@@ -36,7 +36,7 @@ export function TaskInput({ inputRef, onAdd }: Props) {
   return (
     <form className="composer" aria-label="Создание задачи" onSubmit={submit}>
       <label className="sr-only" htmlFor={id}>
-        Новая задача
+        Новая задача. Что нужно сделать?
       </label>
       <div className="composer-field" data-invalid={invalid || undefined}>
         <input

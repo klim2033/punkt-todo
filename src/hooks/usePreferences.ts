@@ -1,5 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { PREFS_KEY, preserveDamaged, type StorageIssue } from '../utils/storage';
+import {
+  PREFS_KEY,
+  THEME_KEY,
+  SHORTCUT_KEY,
+  preserveDamaged,
+  type StorageIssue,
+} from '../utils/storage';
 
 export type Theme = 'light' | 'dark';
 interface Preferences {
@@ -9,7 +15,7 @@ interface Preferences {
 const defaults: Preferences = { theme: null, shortcut: true };
 const query = '(prefers-color-scheme: dark)';
 
-function read(): { prefs: Preferences; damaged: boolean; raw: string | null } {
+function readLegacy(): { prefs: Preferences; damaged: boolean; raw: string | null } {
   const raw = localStorage.getItem(PREFS_KEY);
   if (raw === null) return { prefs: defaults, damaged: false, raw };
   try {
@@ -30,10 +36,24 @@ function read(): { prefs: Preferences; damaged: boolean; raw: string | null } {
   return { prefs: defaults, damaged: true, raw };
 }
 
+function read() {
+  const legacy = readLegacy();
+  const prefs = { ...legacy.prefs };
+  const broken: { key: string; raw: string }[] = [];
+  if (legacy.damaged && legacy.raw !== null) broken.push({ key: PREFS_KEY, raw: legacy.raw });
+  const theme = localStorage.getItem(THEME_KEY);
+  if (theme === 'light' || theme === 'dark') prefs.theme = theme;
+  else if (theme !== null) broken.push({ key: THEME_KEY, raw: theme });
+  const shortcut = localStorage.getItem(SHORTCUT_KEY);
+  if (shortcut === 'true' || shortcut === 'false') prefs.shortcut = shortcut === 'true';
+  else if (shortcut !== null) broken.push({ key: SHORTCUT_KEY, raw: shortcut });
+  return { prefs, broken };
+}
+
 function initial() {
   try {
     const result = read();
-    return { prefs: result.prefs, issue: result.damaged ? ('damaged' as const) : null };
+    return { prefs: result.prefs, issue: result.broken.length ? ('damaged' as const) : null };
   } catch {
     return { prefs: defaults, issue: 'read' as const };
   }
@@ -62,7 +82,7 @@ export function usePreferences() {
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (
-        (event.key === PREFS_KEY || event.key === null) &&
+        (event.key === null || [PREFS_KEY, THEME_KEY, SHORTCUT_KEY].includes(event.key)) &&
         !Object.keys(pending.current).length
       )
         setState(initial());
@@ -80,12 +100,16 @@ export function usePreferences() {
     let issue: StorageIssue = 'read';
     try {
       const current = read();
-      const prefs = { ...current.prefs, ...pending.current };
       issue = 'write';
-      if (current.damaged && current.raw !== null) preserveDamaged(PREFS_KEY, current.raw);
-      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      for (const { key, raw } of current.broken) {
+        preserveDamaged(key, raw);
+        if (localStorage.getItem(key) === raw) localStorage.removeItem(key);
+      }
+      if (pending.current.theme) localStorage.setItem(THEME_KEY, pending.current.theme);
+      if (pending.current.shortcut !== undefined)
+        localStorage.setItem(SHORTCUT_KEY, String(pending.current.shortcut));
       pending.current = {};
-      setState({ prefs, issue: null });
+      setState(initial());
     } catch {
       const prefs = { ...state.prefs, ...pending.current };
       setState({ prefs, issue });

@@ -1,31 +1,16 @@
-import { cleanTitle, newestFirst, TITLE_LIMIT, type Task } from '../types/task';
+import { newestFirst, type Task } from '../types/task';
+import { newId } from './id';
+import { applyChange, isChange, isTask, type TaskChange } from './taskChanges';
 
 export const TASK_KEY = 'punkt.tasks.v1';
 export const PREFS_KEY = 'punkt.preferences.v1';
+export const THEME_KEY = 'punkt.theme.v1';
+export const SHORTCUT_KEY = 'punkt.shortcut.v1';
 export type StorageIssue = 'damaged' | 'read' | 'write';
-export type TaskChange = (tasks: Task[]) => Task[];
+export const CHANGE_PREFIX = TASK_KEY + '.change.';
 interface Snapshot {
   tasks: Task[];
   issue: StorageIssue | null;
-}
-
-function isTask(value: unknown): value is Task {
-  if (!value || typeof value !== 'object') return false;
-  return (
-    'id' in value &&
-    typeof value.id === 'string' &&
-    value.id.trim().length > 0 &&
-    'title' in value &&
-    typeof value.title === 'string' &&
-    value.title.length <= TITLE_LIMIT &&
-    cleanTitle(value.title).length > 0 &&
-    'completed' in value &&
-    typeof value.completed === 'boolean' &&
-    'createdAt' in value &&
-    typeof value.createdAt === 'number' &&
-    Number.isSafeInteger(value.createdAt) &&
-    value.createdAt >= 0
-  );
 }
 
 export function decodeTasks(raw: string | null) {
@@ -57,15 +42,40 @@ export function preserveDamaged(key: string, raw: string) {
   const backupKey = key + '.recovery';
   const previous = localStorage.getItem(backupKey);
   if (previous === raw) return;
-  const destination = previous === null ? backupKey : backupKey + '.' + crypto.randomUUID();
+  const destination = previous === null ? backupKey : backupKey + '.' + newId();
   localStorage.setItem(destination, raw);
 }
 
-// Failed changes stay replayable: a later save merges them with the current browser copy.
+// Each action has its own durable key, including while another tab holds the snapshot lock.
+function readStored() {
+  const keys = Object.keys(localStorage)
+    .filter((key) => key.startsWith(CHANGE_PREFIX))
+    .sort();
+  const damaged: string[] = [];
+  const raw = localStorage.getItem(TASK_KEY);
+  const base = decodeTasks(raw);
+  if (base.damaged && raw !== null) damaged.push(raw);
+  let tasks = base.tasks;
+  for (const key of keys) {
+    const entry = localStorage.getItem(key);
+    if (entry === null) continue;
+    try {
+      const batch: unknown = JSON.parse(entry);
+      if (Array.isArray(batch) && batch.every(isChange))
+        tasks = batch.reduce(applyChange, tasks);
+      else damaged.push(entry);
+    } catch {
+      damaged.push(entry);
+    }
+  }
+  return { tasks, keys, damaged };
+}
+
 export class TaskStore {
   private snapshot: Snapshot = { tasks: [], issue: null };
   private pending: TaskChange[] = [];
   private listeners = new Set<() => void>();
+  private lastStamp = 0;
 
   constructor() {
     this.refresh();
@@ -86,9 +96,12 @@ export class TaskStore {
 
   refresh = () => {
     try {
-      const current = decodeTasks(localStorage.getItem(TASK_KEY));
-      const tasks = this.pending.reduce((list, change) => change(list), current.tasks);
-      this.publish(tasks, this.pending.length ? 'write' : current.damaged ? 'damaged' : null);
+      const current = readStored();
+      const tasks = this.pending.reduce(applyChange, current.tasks);
+      this.publish(
+        tasks,
+        this.pending.length ? 'write' : current.damaged.length ? 'damaged' : null,
+      );
     } catch {
       this.publish(this.snapshot.tasks, 'read');
     }
@@ -96,19 +109,42 @@ export class TaskStore {
 
   update = (change?: TaskChange) => {
     if (change) this.pending.push(change);
-    if (!this.pending.length) return this.refresh();
     let issue: StorageIssue = 'read';
     try {
-      const raw = localStorage.getItem(TASK_KEY);
-      const current = decodeTasks(raw);
-      const tasks = this.pending.reduce((list, apply) => apply(list), current.tasks);
+      const current = readStored();
+      const tasks = this.pending.reduce(applyChange, current.tasks);
       issue = 'write';
-      if (current.damaged && raw !== null) preserveDamaged(TASK_KEY, raw);
-      localStorage.setItem(TASK_KEY, JSON.stringify(tasks));
+      const needsCompaction = this.pending.length > 0 || current.keys.length > 0;
+      if (this.pending.length) {
+        for (const raw of current.damaged) preserveDamaged(TASK_KEY, raw);
+        this.lastStamp = Math.max(
+          this.lastStamp + 1,
+          Math.floor((performance.timeOrigin + performance.now()) * 1000),
+        );
+        const key = CHANGE_PREFIX + String(this.lastStamp).padStart(16, '0') + '.' + newId();
+        localStorage.setItem(key, JSON.stringify(this.pending));
+      }
       this.pending = [];
-      this.publish(tasks, null);
+      this.publish(tasks, current.damaged.length ? 'damaged' : null);
+      if (navigator.locks && needsCompaction) {
+        void navigator.locks
+          .request(TASK_KEY, () => this.compact())
+          .catch(() => this.refresh());
+      }
     } catch {
-      this.publish(change ? change(this.snapshot.tasks) : this.snapshot.tasks, issue);
+      this.publish(
+        change ? applyChange(this.snapshot.tasks, change) : this.snapshot.tasks,
+        issue,
+      );
     }
   };
+
+  private compact() {
+    const current = readStored();
+    if (!current.keys.length) return;
+    for (const raw of current.damaged) preserveDamaged(TASK_KEY, raw);
+    localStorage.setItem(TASK_KEY, JSON.stringify(current.tasks));
+    for (const key of current.keys) localStorage.removeItem(key);
+    this.refresh();
+  }
 }

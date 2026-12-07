@@ -35,10 +35,7 @@ button:disabled {
 }
 button,
 .check-box {
-  transition:
-    background-color var(--quick),
-    color var(--quick),
-    border-color var(--quick);
+  transition: border-color var(--quick);
 }
 button:focus-visible,
 input:focus-visible,
@@ -155,6 +152,7 @@ h1 {
 }
 .progress-label {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 5px;
@@ -493,8 +491,31 @@ h1 {
   border-radius: 4px;
   background: var(--surface);
 }
-.shortcut-option[aria-pressed='false'] kbd {
-  text-decoration: line-through;
+.mini-switch {
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: 23px;
+  height: 14px;
+  border: 1px solid var(--checkbox-line);
+  border-radius: 8px;
+  padding: 2px;
+}
+.mini-switch::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform var(--quick) var(--ease);
+}
+.shortcut-option[aria-checked='true'] .mini-switch {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.shortcut-option[aria-checked='true'] .mini-switch::after {
+  background: var(--on-accent);
+  transform: translateX(9px);
 }
 .storage-warning {
   display: flex;

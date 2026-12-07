@@ -1,30 +1,39 @@
 import { expect, test } from '@playwright/test';
 
-test('разные вкладки независимо сохраняют тему и горячую клавишу', async ({page,context}) => {
-  const other=await context.newPage();
-  await Promise.all([page.goto('./'),other.goto('./')]);
+test('разные вкладки независимо сохраняют тему и горячую клавишу', async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage();
+  await Promise.all([page.goto('./'), other.goto('./')]);
   await Promise.all([
-    page.getByRole('button',{name:'Тёмная тема'}).click(),
-    other.getByRole('switch',{name:'Быстрый ввод N'}).click(),
+    page.getByRole('button', { name: 'Тёмная тема' }).click(),
+    other.getByRole('switch', { name: 'Быстрый ввод N' }).click(),
   ]);
-  await Promise.all([page.reload(),other.reload()]);
+  await Promise.all([page.reload(), other.reload()]);
   await expect(page.getByRole('switch')).not.toBeChecked();
-  await expect(other.locator('html')).toHaveAttribute('data-theme','dark');
+  await expect(other.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
-test('мобильные действия доступны касанием без наведения', async ({browser,baseURL}) => {
-  const page=await browser.newPage({baseURL,viewport:{width:390,height:844},hasTouch:true});
+test('мобильные действия доступны касанием без наведения', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
   try {
     await page.goto('./');
-    await page.getByRole('textbox',{name:/^Новая задача/}).fill('Прогулка');
-    await page.getByRole('button',{name:'Добавить'}).tap();
-    await page.getByRole('button',{name:'Редактировать «Прогулка»'}).tap();
-    await page.getByRole('textbox',{name:'Название задачи'}).fill('Парк');
-    await page.getByRole('button',{name:'Сохранить название'}).tap();
-    await page.getByRole('button',{name:'Удалить «Парк»'}).tap();
-    await page.getByRole('button',{name:'Отменить',exact:true}).tap();
-    await expect(page.getByRole('checkbox',{name:'Парк'})).toBeVisible();
-  } finally { await page.close(); }
+    await page.getByRole('textbox', { name: /^Новая задача/ }).fill('Прогулка');
+    await page.getByRole('button', { name: 'Добавить' }).tap();
+    await page.getByRole('button', { name: 'Редактировать «Прогулка»' }).tap();
+    await page.getByRole('textbox', { name: 'Название задачи' }).fill('Парк');
+    await page.getByRole('button', { name: 'Сохранить название' }).tap();
+    await page.getByRole('button', { name: 'Удалить «Парк»' }).tap();
+    await page.getByRole('button', { name: 'Отменить', exact: true }).tap();
+    await expect(page.getByRole('checkbox', { name: 'Парк' })).toBeVisible();
+  } finally {
+    await page.close();
+  }
 });
 
 test('две вкладки сохраняют одновременно, в том числе при перезагрузке до обновления снимка', async ({
